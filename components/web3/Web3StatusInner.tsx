@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo } from 'react';
 import ReactGA from 'react-ga4';
-import { useAccount } from 'wagmi';
+// Wagmi hooks: account, network info and native balance
+import { useAccount, useNetwork, useBalance } from 'wagmi';
 import classNames from 'classnames';
 import { useRecoilValue, useSetRecoilState } from 'recoil';
+// formatUnits is used to convert bigint token values (wei) to a human-readable decimal string
+import { formatUnits } from 'viem';
 import Jazzicon, { jsNumberForAddress } from 'react-jazzicon';
 import { shortenAddress } from '@/utils';
 import { isBABTHolderAtom } from '@/store/web3/state';
@@ -13,6 +16,17 @@ import { useLogoutCallback } from '@/hooks/user';
 
 function Web3StatusInner() {
   const { address, connector } = useAccount();
+  const { chain } = useNetwork();
+  // Fetch the native token balance for the connected address. 'watch: true' keeps it updated live.
+  const { data: nativeBalance } = useBalance({ address, watch: true });
+  // Convert the raw bigint balance to a decimal string and show with 4 decimals for the UI.
+  // formatUnits(nativeBalance.value, decimals) returns a string; Number(...).toFixed(4) rounds it for display.
+  const displayNative = nativeBalance
+    ? Number(formatUnits(nativeBalance.value, nativeBalance.decimals ?? 18)).toFixed(4)
+    : '--';
+  // Prefer the chain-provided native currency symbol (e.g., MATIC/BNB); fall back to the balance symbol or 'ETH'
+  const nativeSymbol = chain?.nativeCurrency?.symbol ?? nativeBalance?.symbol ?? 'ETH';
+
   const { data: balance } = useBABTBalanceOf({ address });
   const gamerEmailInfo = useRecoilValue(gamerEmailInfoAtom);
   const setIsBABTHolder = useSetRecoilState(isBABTHolderAtom);
@@ -62,7 +76,10 @@ function Web3StatusInner() {
             isBABTHolder && 'overflow-hidden rounded-full bg-gradient-babt',
           )}
         >
-          <p className={classNames(isBABTHolder && 'font-medium text-black')}>{shortenAddress(address)}</p>
+          <div className="flex items-center space-x-2">
+            <p className={classNames(isBABTHolder && 'font-medium text-black')}>{shortenAddress(address)}</p>
+            <span className="text-xs text-gray-350">{displayNative} {nativeSymbol}</span>
+          </div>
           <div className="ml-3 h-6.5 w-6.5 overflow-hidden rounded-full border border-white bg-p12-gradient sm:hidden">
             {isBABTHolder ? (
               <img
